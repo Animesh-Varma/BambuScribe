@@ -218,6 +218,12 @@ Open [**https://animesh-varma.github.io/BambuScribe/**](https://animesh-varma.gi
 
 ### Option 2: Local Mode (Direct Printer Orchestration)
 
+#### Linux quick start
+
+From the cloned project directory, run `bash start.sh` with Python 3 and its venv module installed. On Debian or Ubuntu, install `python3-venv` if needed. The launcher installs dependencies in `.venv`, prompts for printer details on first use, and serves the local app at <http://127.0.0.1:5050>. Stop it with Ctrl+C.
+
+The launcher reuses an existing `config.json` and restricts it to the current user. Credentials are stored as plain text. Use `bash start.sh --configure` to replace the settings. The original setup workflow remains available below.
+
 **Finding Your Printer Credentials:**
 Before running the setup, you will need some information from your printer's physical screen:
 - **Developer Mode, IP, and Access Code:** Navigate to `Settings (3/4) > LAN only mode`. After turning on LAN Only Mode, the Developer Mode option will become visible. Turn that on as well. You will find your IP and Access Code on this page.
