@@ -38,6 +38,11 @@ class ImplicitFTP_TLS(ftplib.FTP_TLS):
                 data.unwrap()
             except (TimeoutError, ssl.SSLEOFError, ConnectionResetError, BrokenPipeError):
                 pass
+            except ssl.SSLError as exc:
+                # LIST can reach EOF without close_notify before unwrap().
+                # Only tolerate this shutdown error for the listing diagnostic.
+                if cmd.split()[0] != "LIST" or getattr(exc, "reason", None) != "SHUTDOWN_WHILE_IN_INIT":
+                    raise
         response = self.voidresp()
         if response[:3] not in ("226", "250"):
             raise ftplib.error_reply(response)

@@ -4,6 +4,7 @@ import ssl
 import subprocess
 import tempfile
 import unittest
+from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
 from backend.ftps import printer_connection
@@ -11,14 +12,16 @@ from backend.ftps import printer_connection
 
 class UploadTest(unittest.TestCase):
     def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
         self.control = MagicMock(spec=ssl.SSLSocket)
         self.data = MagicMock(spec=ssl.SSLSocket)
         self.data.__enter__.return_value = self.data
-        self.context = self.enterContext(patch("ssl.create_default_context")).return_value
+        self.context = stack.enter_context(patch("ssl.create_default_context")).return_value
         self.context.wrap_socket.side_effect = [self.control, self.data]
-        self.enterContext(patch("socket.create_connection"))
-        self.enterContext(patch("ftplib.FTP.makepasv", return_value=("localhost", 1234)))
-        self.commands = self.enterContext(patch("ftplib.FTP.putcmd"))
+        stack.enter_context(patch("socket.create_connection"))
+        stack.enter_context(patch("ftplib.FTP.makepasv", return_value=("localhost", 1234)))
+        self.commands = stack.enter_context(patch("ftplib.FTP.putcmd"))
 
     def upload(self, final):
         self.control.makefile.return_value.readline.side_effect = [
@@ -79,6 +82,33 @@ class UploadTest(unittest.TestCase):
         session = self.context.wrap_socket.call_args.kwargs["session"]
         data, peer = handshake(session)
         self.assertTrue(data.session_reused and peer.session_reused)
+
+    def list_to_eof(self, final, reason="SHUTDOWN_WHILE_IN_INIT"):
+        self.control.makefile.return_value.readline.side_effect = [
+            "220 ready", "331 password", "230 ok", "200 ok", "200 ok",
+            "150 ready", final
+        ]
+        self.data.recv.side_effect = [b"test.txt\r\n", b""]
+        error = ssl.SSLError()
+        error.reason = reason
+        self.data.unwrap.side_effect = error
+        with printer_connection("localhost", "dummy") as ftp:
+            with ftp.transfer("LIST /") as data:
+                while data.recv(8192):
+                    pass
+
+    def test_unclean_list_eof_with_confirmation(self):
+        self.list_to_eof("226 listing complete")
+        self.assertEqual(self.data.recv.call_count, 2)
+        self.data.unwrap.assert_called_once()
+
+    def test_unclean_list_eof_with_rejection(self):
+        with self.assertRaises(ftplib.error_temp):
+            self.list_to_eof("426 transfer aborted")
+
+    def test_other_list_shutdown_errors_propagate(self):
+        with self.assertRaises(ssl.SSLError):
+            self.list_to_eof("226 listing complete", "UNEXPECTED_MESSAGE")
 
     def test_missing_close_notify(self):
         self.data.unwrap.side_effect = ssl.SSLEOFError()
