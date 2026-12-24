@@ -1,16 +1,15 @@
 import paho.mqtt.client as mqtt
-import socket
 import ssl
 import json
 import io
 import time
-import ftplib
 import zipfile
 import hashlib
 import traceback
 import math
 
 import backend.state as state
+from backend.ftps import printer_connection
 from backend.config import PRINTER_IP, ACCESS_CODE, SERIAL_NUMBER
 
 MQTT_PORT = 8883
@@ -19,33 +18,6 @@ TOPIC_PUBLISH = f"device/{SERIAL_NUMBER}/request"
 TOPIC_REPORT = f"device/{SERIAL_NUMBER}/report"
 
 client = None
-
-
-class ImplicitFTP_TLS(ftplib.FTP_TLS):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-    def connect(self, host='', port=0, timeout=-999, source_address=None):
-        if host != '': self.host = host
-        if port > 0: self.port = port
-        if timeout != -999: self.timeout = timeout
-        if source_address is not None: self.source_address = source_address
-
-        timeout_val = getattr(self, 'timeout', 60)
-        if timeout_val is not None and not timeout_val: raise ValueError('Timeout must be greater than 0')
-
-        self.sock = socket.create_connection((self.host, self.port), timeout_val, getattr(self, 'source_address', None))
-        self.af = self.sock.family
-
-        if getattr(self, 'context', None) is None:
-            self.context = ssl.create_default_context()
-            self.context.check_hostname = False
-            self.context.verify_mode = ssl.CERT_NONE
-
-        self.sock = self.context.wrap_socket(self.sock, server_hostname=self.host)
-        self.file = self.sock.makefile('r', encoding=getattr(self, 'encoding', 'utf-8'))
-        self.welcome = self.getresp()
-        return self.welcome
 
 
 def on_connect(c, userdata, flags, rc, properties=None):
@@ -139,14 +111,6 @@ def send_gcode_chunk_reliable(gcode_string):
 
 
 def upload_to_printer(file_bytes, filename="bambuscribe_plot.gcode.3mf"):
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    ftp = ImplicitFTP_TLS(context=ctx, timeout=30)
-    ftp.connect(host=PRINTER_IP, port=990)
-    ftp.login(user="bblp", passwd=ACCESS_CODE)
-    ftp.prot_p()
-    bio = io.BytesIO(file_bytes)
     total_size, uploaded_size = len(file_bytes), [0]
 
     def upload_callback(data):
@@ -155,18 +119,8 @@ def upload_to_printer(file_bytes, filename="bambuscribe_plot.gcode.3mf"):
         with state.state_lock:
             state.printer_state["progress"] = min(99, int((uploaded_size[0] / total_size) * 100))
 
-    try:
-        ftp.storbinary(f"STOR /{filename}", bio, blocksize=8192, callback=upload_callback)
-    except Exception as e:
-        if uploaded_size[0] >= total_size:
-            print("[SD Plotting] Ignored FTP disconnect at end of transfer.")
-        else:
-            raise e
-    finally:
-        try:
-            ftp.quit()
-        except:
-            pass
+    with printer_connection(PRINTER_IP, ACCESS_CODE) as ftp:
+        ftp.upload(filename, file_bytes, upload_callback)
 
 
 def execute_plot_sd_wrapper(gcode_data):
