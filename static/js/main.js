@@ -3,6 +3,7 @@ import { PlotterVisualizer } from './visualizer.js';
 let BED_SIZE = 180;
 let currentMode = 'text';
 let base64Image = null;
+let isPlotterSvg = false;
 let previewTimeout = null;
 let isHomed = false;
 let isPreviewing = false;
@@ -674,6 +675,14 @@ function updateMethodOptionsUI() {
     if (itemContrast) itemContrast.style.display = 'flex';
     if (itemLevels) itemLevels.style.display = 'none';
 
+    methodSelect.style.display = isPlotterSvg ? 'none' : '';
+    document.getElementById('svg-options').style.display = isPlotterSvg ? 'block' : 'none';
+    if (isPlotterSvg) {
+        itemGap.style.display = itemContrast.style.display = 'none';
+        descText.innerText = 'Direct SVG lines. All layers use one pen. Select individual layers for separate colors.';
+        return;
+    }
+
     switch (method) {
         case 'hatch':
             if (descText) descText.innerText = "Classic multi-directional crosshatching. Maps grayscale tone darkness to shading line density.";
@@ -786,11 +795,43 @@ document.getElementById('doc-draw-bbox').addEventListener('change', () => { save
 document.getElementById('doc-auto-wrap').addEventListener('change', () => { saveTxtSettings(); autoPreview(); });
 document.getElementById('global-zhop').addEventListener('input', saveTxtSettings);
 
+const svgLayer = document.getElementById('svg-layer');
+svgLayer.addEventListener('change', () => {
+    cachedPreviewData = null;
+    document.getElementById('btn-plot').disabled = true;
+    document.getElementById('btn-download').disabled = true;
+    autoPreview();
+});
+
 document.getElementById('img-input').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
+        isPlotterSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+        if (isPlotterSvg && isWebMode) {
+            isPlotterSvg = false;
+            e.target.value = '';
+            return showWarning('SVG import requires Local Mode with Inkscape.');
+        }
+        if (isPlotterSvg) {
+            // Read only labels from detached XML. Never insert SVG markup into the page.
+            const xml = new TextDecoder().decode(Uint8Array.from(
+                atob(event.target.result.split(',')[1]), ch => ch.charCodeAt(0)));
+            if (xml.includes('<!ENTITY')) {
+                isPlotterSvg = false;
+                e.target.value = '';
+                return showWarning('Export a plain SVG without entities.');
+            }
+            const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
+            svgLayer.replaceChildren(new Option('All layers', ''));
+            for (const group of doc.documentElement.children) {
+                if (group.localName === 'g' && group.id) {
+                    svgLayer.add(new Option(group.getAttribute('inkscape:label') || group.id, group.id));
+                }
+            }
+        }
+        updateMethodOptionsUI();
         base64Image = event.target.result;
         document.getElementById('upload-box').style.display = 'none';
         document.getElementById('preview-wrapper').style.display = 'flex';
@@ -801,6 +842,8 @@ document.getElementById('img-input').addEventListener('change', (e) => {
 });
 
 window.clearImage = function() {
+    isPlotterSvg = false;
+    updateMethodOptionsUI();
     base64Image = null;
     cachedPreviewData = null;
     document.getElementById('preview-wrapper').style.display = 'none';
@@ -889,7 +932,9 @@ function getPayload() {
     } else {
         if (!base64Image) return null;
         return {
-            type: 'image', image: base64Image, bbox: bbox, draw_bbox: draw_bbox, method: document.getElementById('img-method').value,
+            type: 'image', image: base64Image, bbox: bbox, draw_bbox: draw_bbox,
+            method: isPlotterSvg ? 'svg' : document.getElementById('img-method').value,
+            svg_layer: isPlotterSvg ? svgLayer.value : '',
             img_gap: document.getElementById('img-gap').value, img_contrast: document.getElementById('img-contrast').value,
             img_scale: document.getElementById('img-scale').value, img_rotate: document.getElementById('img-rotate').value,
             img_offset_x: document.getElementById('img-offset-x').value, img_offset_y: document.getElementById('img-offset-y').value,
@@ -923,7 +968,7 @@ function renderCanvas2D(data) {
     });
 
     const w = maxX - minX, h = maxY - minY;
-    if (w > 0 && h > 0) {
+    if (w > 0 || h > 0) {
         const scale = Math.min(canvas.width / w, canvas.height / h) * 0.9;
         ctx.save();
         ctx.translate(canvas.width / 2 - (w / 2) * scale, canvas.height / 2 - (h / 2) * scale);
@@ -995,6 +1040,8 @@ async function triggerPreview() {
             data = await callWorker('generate_preview', payload);
         }
 
+        if (payload.type === 'image' && (payload.image !== base64Image ||
+            (payload.method === 'svg' && payload.svg_layer !== svgLayer.value))) return;
         if (data && data.status === 'success') {
             cachedPreviewData = data;
             const isDarkMode = document.body.classList.contains('dark-mode');

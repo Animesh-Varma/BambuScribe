@@ -930,6 +930,34 @@ def prepare_image(img, box_w, box_h, ppm=4):
 # 5. REQUEST HANDLER & GCODE GENERATOR
 # =============================================================================
 
+def svg_polylines(data, cx, cy, width, height):
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    if sys.platform == 'emscripten':
+        raise ValueError("SVG import requires a local server with Inkscape.")
+    xml = base64.b64decode(data['image'].split(',', 1)[1], validate=True)
+    cx += float(data.get('img_offset_x', 0))
+    cy -= float(data.get('img_offset_y', 0))
+    args = (cx, cy, width, height, float(data.get('img_scale', 100)),
+            float(data.get('img_rotate', 0)))
+    if not all(map(math.isfinite, args)):
+        raise ValueError("Invalid SVG placement.")
+    # Distributions may install inkex for system Python outside the app venv.
+    helper = Path(__file__).with_name('svg_import.py')
+    default = '/usr/bin/python3' if sys.platform == 'linux' and Path('/usr/bin/python3').exists() else sys.executable
+    python = os.environ.get('BAMBUSCRIBE_SVG_PYTHON', default)
+    proc = subprocess.run([python, '-I', str(helper), data.get('svg_layer', ''),
+                           *map(str, args)], input=xml, capture_output=True, timeout=30)
+    if proc.returncode:
+        error = proc.stderr.decode(errors='replace').strip()
+        raise ValueError(error.splitlines()[-1] if error else "SVG conversion failed.")
+    return json.loads(proc.stdout)
+
+
 def process_paths_request(data):
     bbox = data.get('bbox')
     bed_size = float(data.get('bed_size', 180.0))
@@ -943,7 +971,12 @@ def process_paths_request(data):
 
     raw_paths = []
 
-    if data['type'] == 'text':
+    if data.get('method') == 'svg':
+        try:
+            raw_paths = svg_polylines(data, (min_x + max_x)/2, (min_y + max_y)/2, box_w, box_h)
+        except Exception as exc:
+            return None, None, str(exc)
+    elif data['type'] == 'text':
         paths, msg = generate_text_paths(
             data['text'], data['font'], data['line_spacing'],
             data['font_size'], min_x, max_x, min_y, max_y, data.get('auto_wrap', True)

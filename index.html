@@ -329,8 +329,8 @@
                     <div style="display: flex; gap: 16px;">
                         <div class="img-uploader" id="upload-box" tabindex="0" role="button" aria-label="Upload Image" onclick="document.getElementById('img-input').click()" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); document.getElementById('img-input').click(); }">
                             <md-icon style="font-size: 48px; color: var(--md-sys-color-primary);">add_photo_alternate</md-icon>
-                            <p style="font-size: 16px; font-weight: 500; margin: 10px 0 0 0;">Upload Image</p>
-                            <input type="file" id="img-input" accept="image/png, image/jpeg, image/webp" style="display: none;" aria-label="Upload Image File">
+                            <p style="font-size: 16px; font-weight: 500; margin: 10px 0 0 0;">Upload Image or Plotter SVG</p>
+                            <input type="file" id="img-input" accept="image/png, image/jpeg, image/webp,image/svg+xml,.svg" style="display: none;" aria-label="Upload Image File">
                         </div>
                         <div id="preview-wrapper" style="display: none; flex: 1; flex-direction: column; gap: 12px; align-items: center; width: 100%;">
                             <canvas id="preview-2d" style="width: 100%; aspect-ratio: 1; border: 1px solid var(--border-color); border-radius: 12px; background: var(--canvas-bg);"></canvas>
@@ -338,6 +338,9 @@
                         </div>
                     </div>
 
+                    <label id="svg-options" style="display: none;">SVG pen layer
+                        <select id="svg-layer" style="width: 100%; padding: 10px; margin-top: 6px; border-radius: 8px; color: inherit; background: var(--canvas-bg);"></select>
+                    </label>
                     <!-- Clean Algorithm Options with M3 Tooltip Metadata -->
                     <md-outlined-select id="img-method" label="Plotting Method" style="width: 100%;">
                         <md-select-option value="hatch" selected data-tooltip="Classic multi-directional crosshatching. Maps grayscale tone darkness to shading line density.">

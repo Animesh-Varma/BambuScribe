@@ -245,6 +245,12 @@ python app.py
 ```
 Once running, open your web browser and navigate to `http://localhost:5050`.
 
+#### Plot an SVG in Local Mode
+
+Install Inkscape with its Python extensions (inkex and lxml). On Linux the importer uses `/usr/bin/python3` when available and looks in `/usr/share/inkscape/extensions`. For other installations, set `BAMBUSCRIBE_SVG_PYTHON` to the Python executable that has the extension dependencies and `INKSCAPE_EXTENSIONS` to the directory containing inkex. Restart the local server. Raster and text workflows do not require Inkscape.
+
+In **Plot Image**, select an SVG and review the preview. **All layers** uses one pen. For separate colors, select a top-level group with an ID and keep the same bounding box between passes. Curves and shapes are traced as outlines. Fills do not generate shading. Convert text to paths, trace embedded bitmaps and flatten clipping or masks before import. The browser-only worker does not run the SVG helper.
+
 ---
 
 ## Contact
