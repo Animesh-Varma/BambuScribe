@@ -13,6 +13,8 @@ Usually, turning a 3D printer into a plotter requires fighting with slicer softw
 
 >  **Want to try it without installing anything?** Launch the standalone [**BambuScribe Web App**](https://animesh-varma.github.io/BambuScribe/) directly in your browser to configure your canvas, generate vector art, preview toolpaths, and download ready-to-run G-code!
 
+> **Powered by [Hack Club](https://hackclub.com/)!** I earned the Bambu Lab A1 mini printer used to make this project possible through their YSWS program with rewards from my previous coding projects. If you're a high schooler who loves building cool stuff, go check them out!!!
+
 ---
 
 ## Hardware Setup & Recommendations
